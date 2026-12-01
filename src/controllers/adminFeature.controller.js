@@ -1,8 +1,6 @@
-import { uploadAndOptimizeMedia } from '../helpers/mediaOptimizer.js';
 import { query } from '../config/db.js';
-import { supabase, BUCKET_NAME } from '../config/supabase.js';
 import { getImageUrl } from '../helpers/serializers.js';
-import { randomUUID } from 'crypto';
+import { removeStorageFiles, cleanStoragePath } from '../helpers/storage.js';
 
 function slugify(text) {
     return text
@@ -12,11 +10,6 @@ function slugify(text) {
         .replace(/\s+/g, '-')
         .replace(/[^\w\-]+/g, '')
         .replace(/\-\-+/g, '-');
-}
-
-async function uploadFileToSupabase(file, folder = 'media') {
-    if (!file) return null;
-    return await uploadAndOptimizeMedia(file, folder);
 }
 
 export async function listFeatures(req, res, next) {
@@ -31,7 +24,7 @@ export async function listFeatures(req, res, next) {
         }
 
         if (status !== undefined && status !== 'all') {
-            params.push(parseInt(status));
+            params.push(parseInt(status, 10));
             sql += ` AND status = $${params.length}`;
         }
 
@@ -100,10 +93,7 @@ export async function createFeature(req, res, next) {
             slug = `${slug}-${Date.now()}`;
         }
 
-        let imageFilename = body.image || null;
-        if (req.file) {
-            imageFilename = await uploadFileToSupabase(req.file, 'features');
-        }
+        const imagePath = cleanStoragePath(body.image) || null;
 
         const { rows: inserted } = await query(
             `INSERT INTO public.features (
@@ -115,13 +105,13 @@ export async function createFeature(req, res, next) {
             ) RETURNING *`,
             [
                 slug,
-                req.user?.id ? parseInt(req.user.id) : 1,
+                req.user?.id ? parseInt(req.user.id, 10) : 1,
                 body.title.trim(),
-                imageFilename,
+                imagePath,
                 body.description || null,
                 body.link || null,
-                body.status !== undefined ? parseInt(body.status) : 1,
-                body.order !== undefined ? parseInt(body.order) : 0
+                body.status !== undefined ? parseInt(body.status, 10) : 1,
+                body.order !== undefined ? parseInt(body.order, 10) : 0
             ]
         );
 
@@ -149,12 +139,13 @@ export async function updateFeature(req, res, next) {
         }
 
         const prev = existing[0];
-        let imageFilename = prev.image;
+        let imagePath = prev.image;
 
-        if (req.file) {
-            imageFilename = await uploadFileToSupabase(req.file, 'features');
-        } else if (body.image !== undefined) {
-            imageFilename = body.image || null;
+        if (body.image !== undefined) {
+            imagePath = cleanStoragePath(body.image);
+            if (prev.image && imagePath !== prev.image) {
+                removeStorageFiles(prev.image).catch(() => {});
+            }
         }
 
         const title = body.title !== undefined ? body.title.trim() : prev.title;
@@ -185,11 +176,11 @@ export async function updateFeature(req, res, next) {
             [
                 title,
                 slug,
-                imageFilename,
+                imagePath,
                 body.description !== undefined ? body.description : prev.description,
                 body.link !== undefined ? body.link : prev.link,
-                body.status !== undefined ? parseInt(body.status) : prev.status,
-                body.order !== undefined ? parseInt(body.order) : prev.order,
+                body.status !== undefined ? parseInt(body.status, 10) : prev.status,
+                body.order !== undefined ? parseInt(body.order, 10) : prev.order,
                 id
             ]
         );
@@ -242,11 +233,7 @@ export async function deleteFeature(req, res, next) {
 
         const feat = existing[0];
         if (feat.image) {
-            try {
-                await supabase.storage.from(BUCKET_NAME).remove([`features/${feat.image}`]);
-            } catch (storageErr) {
-                console.warn('Storage cleanup warning on feature delete:', storageErr.message);
-            }
+            await removeStorageFiles(feat.image);
         }
 
         await query(`DELETE FROM public.features WHERE id = $1`, [id]);

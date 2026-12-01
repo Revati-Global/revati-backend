@@ -7,12 +7,12 @@ import {
     togglePageStatus,
     deletePage
 } from '../controllers/adminPage.controller.js';
-import { adminAuthMiddleware } from '../middleware/adminAuth.js';
+import { adminAuthMiddleware, authorizeRoles } from '../middleware/adminAuth.js';
 
 const router = Router();
 
-// Protect all admin static page operations with JWT Bearer auth
-router.use(adminAuthMiddleware);
+// Protect all admin static page operations with JWT Bearer auth & editor+ role
+router.use(adminAuthMiddleware, authorizeRoles('super admin', 'admin', 'editor'));
 
 router.get('/', listPages);
 router.get('/:id', getPage);

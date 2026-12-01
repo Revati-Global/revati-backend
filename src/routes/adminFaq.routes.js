@@ -12,12 +12,12 @@ import {
     toggleFaqStatus,
     deleteFaq
 } from '../controllers/adminFaq.controller.js';
-import { adminAuthMiddleware } from '../middleware/adminAuth.js';
+import { adminAuthMiddleware, authorizeRoles } from '../middleware/adminAuth.js';
 
 const router = Router();
 
-// Protect all admin FAQ operations with JWT Bearer auth
-router.use(adminAuthMiddleware);
+// Protect all admin FAQ operations with JWT Bearer auth & editor+ role
+router.use(adminAuthMiddleware, authorizeRoles('super admin', 'admin', 'editor'));
 
 // FAQ Types Routes
 router.get('/types', listFaqTypes);

@@ -156,7 +156,7 @@ export async function createEnquiry(req, res, next) {
         const { rows } = await query(insertSql, values);
         const newEnquiry = rows[0];
 
-        // 6. Non-blocking Email Dispatch (updates notify_status)
+        // 6. Email Dispatch (awaited cleanly so Vercel serverless completes before response freeze)
         const enquiryPayload = {
             id: newEnquiry.id,
             name: name.trim(),
@@ -170,17 +170,15 @@ export async function createEnquiry(req, res, next) {
             message: message.trim()
         };
 
-        // Execute email dispatch asynchronously
-        (async () => {
-            try {
-                const alertResult = await dispatchEnquiryAlerts(enquiryPayload);
-                const finalStatus = (alertResult.company?.success) ? 'sent' : 'failed';
-                await query(`UPDATE public.enquiries SET notify_status = $1, updated_at = NOW() WHERE id = $2`, [finalStatus, newEnquiry.id]);
-            } catch (err) {
-                console.error('Async alert dispatch failed:', err.message);
-                await query(`UPDATE public.enquiries SET notify_status = 'failed', updated_at = NOW() WHERE id = $1`, [newEnquiry.id]).catch(() => {});
-            }
-        })();
+        try {
+            const alertResult = await dispatchEnquiryAlerts(enquiryPayload);
+            const finalStatus = (alertResult.company?.success) ? 'sent' : (alertResult.skipped ? 'skipped' : 'failed');
+            await query(`UPDATE public.enquiries SET notify_status = $1, updated_at = NOW() WHERE id = $2`, [finalStatus, newEnquiry.id]);
+            newEnquiry.notify_status = finalStatus;
+        } catch (err) {
+            console.error('Alert dispatch failed:', err.message);
+            await query(`UPDATE public.enquiries SET notify_status = 'failed', updated_at = NOW() WHERE id = $1`, [newEnquiry.id]).catch(() => { });
+        }
 
         return res.status(201).json({
             result: 'success',

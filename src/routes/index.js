@@ -75,10 +75,10 @@ router.use('/admin/faqs', adminFaqRoutes);
 router.use('/admin/subscribers', adminSubscriberRoutes);
 router.use('/admin/cleanup', adminCleanupRoutes);
 
-// Cache-control middleware for public GET endpoints (CDN caching)
+// Cache-control middleware for public GET endpoints (Vercel Edge CDN caching)
 const publicCacheControl = (req, res, next) => {
     if (req.method === 'GET') {
-        res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+        res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
     }
     next();
 };

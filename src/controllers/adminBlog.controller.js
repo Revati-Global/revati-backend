@@ -1,8 +1,6 @@
-import { uploadAndOptimizeMedia } from '../helpers/mediaOptimizer.js';
 import { query } from '../config/db.js';
-import { supabase, BUCKET_NAME } from '../config/supabase.js';
 import { getImageUrl } from '../helpers/serializers.js';
-import { randomUUID } from 'crypto';
+import { removeStorageFiles, cleanStoragePath } from '../helpers/storage.js';
 
 function slugify(text) {
     return text
@@ -12,11 +10,6 @@ function slugify(text) {
         .replace(/\s+/g, '-')
         .replace(/[^\w\-]+/g, '')
         .replace(/\-\-+/g, '-');
-}
-
-async function uploadFileToSupabase(file, folder = 'media') {
-    if (!file) return null;
-    return await uploadAndOptimizeMedia(file, folder);
 }
 
 // ================= BLOG CATEGORIES =================
@@ -41,7 +34,7 @@ export async function listBlogCategories(req, res, next) {
             seo_title: c.seo_title,
             seo_keyword: c.seo_keyword,
             seo_description: c.seo_description,
-            blog_count: parseInt(c.blog_count || 0),
+            blog_count: parseInt(c.blog_count || 0, 10),
             created_at: c.created_at,
             updated_at: c.updated_at
         }));
@@ -91,10 +84,7 @@ export async function createBlogCategory(req, res, next) {
             slug = `${slug}-${Date.now()}`;
         }
 
-        let imageFilename = body.image || null;
-        if (req.file) {
-            imageFilename = await uploadFileToSupabase(req.file, 'categories');
-        }
+        const imagePath = cleanStoragePath(body.image) || null;
 
         const { rows: inserted } = await query(
             `INSERT INTO public.blog_categories (
@@ -106,10 +96,10 @@ export async function createBlogCategory(req, res, next) {
             ) RETURNING *`,
             [
                 slug,
-                req.user?.id ? parseInt(req.user.id) : 1,
+                req.user?.id ? parseInt(req.user.id, 10) : 1,
                 body.title.trim(),
-                body.status !== undefined ? parseInt(body.status) : 1,
-                imageFilename,
+                body.status !== undefined ? parseInt(body.status, 10) : 1,
+                imagePath,
                 body.description || null,
                 body.seo_title || null,
                 body.seo_keyword || null,
@@ -141,12 +131,13 @@ export async function updateBlogCategory(req, res, next) {
         }
 
         const prev = existing[0];
-        let imageFilename = prev.image;
+        let imagePath = prev.image;
 
-        if (req.file) {
-            imageFilename = await uploadFileToSupabase(req.file, 'categories');
-        } else if (body.image !== undefined) {
-            imageFilename = body.image || null;
+        if (body.image !== undefined) {
+            imagePath = cleanStoragePath(body.image);
+            if (prev.image && imagePath !== prev.image) {
+                removeStorageFiles(prev.image).catch(() => {});
+            }
         }
 
         const title = body.title !== undefined ? body.title.trim() : prev.title;
@@ -178,9 +169,9 @@ export async function updateBlogCategory(req, res, next) {
             [
                 title,
                 slug,
-                imageFilename,
+                imagePath,
                 body.description !== undefined ? body.description : prev.description,
-                body.status !== undefined ? parseInt(body.status) : prev.status,
+                body.status !== undefined ? parseInt(body.status, 10) : prev.status,
                 body.seo_title !== undefined ? body.seo_title : prev.seo_title,
                 body.seo_keyword !== undefined ? body.seo_keyword : prev.seo_keyword,
                 body.seo_description !== undefined ? body.seo_description : prev.seo_description,
@@ -211,11 +202,7 @@ export async function deleteBlogCategory(req, res, next) {
         }
 
         if (existing[0].image) {
-            try {
-                await supabase.storage.from(BUCKET_NAME).remove([`categories/${existing[0].image}`]);
-            } catch (storageErr) {
-                console.warn('Storage cleanup warning on blog category delete:', storageErr.message);
-            }
+            await removeStorageFiles(existing[0].image);
         }
 
         // Reassign blogs with this category to NULL
@@ -249,12 +236,12 @@ export async function listBlogs(req, res, next) {
         }
 
         if (category_id && category_id !== 'all') {
-            params.push(parseInt(category_id));
+            params.push(parseInt(category_id, 10));
             sql += ` AND b.category_id = $${params.length}`;
         }
 
         if (status !== undefined && status !== 'all') {
-            params.push(parseInt(status));
+            params.push(parseInt(status, 10));
             sql += ` AND b.status = $${params.length}`;
         }
 
@@ -333,12 +320,8 @@ export async function createBlog(req, res, next) {
             slug = `${slug}-${Date.now()}`;
         }
 
-        let imageFilename = body.image || null;
-        if (req.file) {
-            imageFilename = await uploadFileToSupabase(req.file, 'blogs');
-        }
-
-        const categoryId = body.category_id ? parseInt(body.category_id) : null;
+        const imagePath = cleanStoragePath(body.image) || null;
+        const categoryId = body.category_id ? parseInt(body.category_id, 10) : null;
 
         const { rows: inserted } = await query(
             `INSERT INTO public.blogs (
@@ -354,13 +337,13 @@ export async function createBlog(req, res, next) {
             ) RETURNING *`,
             [
                 slug,
-                req.user?.id ? parseInt(req.user.id) : 1,
+                req.user?.id ? parseInt(req.user.id, 10) : 1,
                 categoryId,
                 body.title.trim(),
                 body.summary || null,
                 body.description || null,
-                imageFilename,
-                body.status !== undefined ? parseInt(body.status) : 1,
+                imagePath,
+                body.status !== undefined ? parseInt(body.status, 10) : 1,
                 body.seo_title || null,
                 body.seo_keyword || null,
                 body.seo_description || null
@@ -391,12 +374,13 @@ export async function updateBlog(req, res, next) {
         }
 
         const prev = existing[0];
-        let imageFilename = prev.image;
+        let imagePath = prev.image;
 
-        if (req.file) {
-            imageFilename = await uploadFileToSupabase(req.file, 'blogs');
-        } else if (body.image !== undefined) {
-            imageFilename = body.image || null;
+        if (body.image !== undefined) {
+            imagePath = cleanStoragePath(body.image);
+            if (prev.image && imagePath !== prev.image) {
+                removeStorageFiles(prev.image).catch(() => {});
+            }
         }
 
         const title = body.title !== undefined ? body.title.trim() : prev.title;
@@ -412,7 +396,7 @@ export async function updateBlog(req, res, next) {
             }
         }
 
-        const categoryId = body.category_id !== undefined ? (body.category_id ? parseInt(body.category_id) : null) : prev.category_id;
+        const categoryId = body.category_id !== undefined ? (body.category_id ? parseInt(body.category_id, 10) : null) : prev.category_id;
 
         const { rows: updated } = await query(
             `UPDATE public.blogs SET
@@ -435,8 +419,8 @@ export async function updateBlog(req, res, next) {
                 categoryId,
                 body.summary !== undefined ? body.summary : prev.summary,
                 body.description !== undefined ? body.description : prev.description,
-                imageFilename,
-                body.status !== undefined ? parseInt(body.status) : prev.status,
+                imagePath,
+                body.status !== undefined ? parseInt(body.status, 10) : prev.status,
                 body.seo_title !== undefined ? body.seo_title : prev.seo_title,
                 body.seo_keyword !== undefined ? body.seo_keyword : prev.seo_keyword,
                 body.seo_description !== undefined ? body.seo_description : prev.seo_description,
@@ -492,11 +476,7 @@ export async function deleteBlog(req, res, next) {
 
         const blog = existing[0];
         if (blog.image) {
-            try {
-                await supabase.storage.from(BUCKET_NAME).remove([`blogs/${blog.image}`]);
-            } catch (storageErr) {
-                console.warn('Storage cleanup warning on blog delete:', storageErr.message);
-            }
+            await removeStorageFiles(blog.image);
         }
 
         await query(`DELETE FROM public.blogs WHERE id = $1`, [id]);

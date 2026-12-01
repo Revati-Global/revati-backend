@@ -7,18 +7,17 @@ import {
     toggleFeatureStatus,
     deleteFeature
 } from '../controllers/adminFeature.controller.js';
-import { adminAuthMiddleware } from '../middleware/adminAuth.js';
-import { upload } from '../middleware/upload.js';
+import { adminAuthMiddleware, authorizeRoles } from '../middleware/adminAuth.js';
 
 const router = Router();
 
-// Protect all admin feature operations with JWT Bearer auth
-router.use(adminAuthMiddleware);
+// Protect all admin feature operations with JWT Bearer auth & editor+ role
+router.use(adminAuthMiddleware, authorizeRoles('super admin', 'admin', 'editor'));
 
 router.get('/', listFeatures);
 router.get('/:id', getFeature);
-router.post('/', upload.single('image'), createFeature);
-router.put('/:id', upload.single('image'), updateFeature);
+router.post('/', createFeature);
+router.put('/:id', updateFeature);
 router.patch('/:id/status', toggleFeatureStatus);
 router.delete('/:id', deleteFeature);
 

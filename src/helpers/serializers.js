@@ -209,8 +209,10 @@ export function serializeFeatures(features) {
         id: f.id,
         title: f.title,
         slug: f.slug,
-        icon: f.icon || null,
+        image: f.image ? getImageUrl(f.image, 'features') : null,
+        icon: f.icon ? getImageUrl(f.icon, 'features') : (f.image ? getImageUrl(f.image, 'features') : null),
         description: f.description || null,
+        link: f.link || null,
         order: f.order || 0,
         status: f.status
     }));
@@ -256,16 +258,31 @@ export function serializeSettings(rows) {
 
 export function serializeTestimonials(testimonials) {
     if (!Array.isArray(testimonials)) return [];
-    return testimonials.map(t => ({
-        id: t.id,
-        name: t.name,
-        company: t.company || null,
-        designation: t.designation || null,
-        content: t.content || '',
-        avatar: t.avatar ? getImageUrl(t.avatar, 'avatars') : null,
-        rating: t.rating || 5,
-        status: t.status
-    }));
+    return testimonials.map(t => {
+        const fullName = t.full_name || t.name || '';
+        const companyName = t.company_name || t.company || null;
+        const position = t.position || t.designation || null;
+        const message = t.message || t.content || '';
+        const image = t.image
+            ? getImageUrl(t.image, 'testimonials')
+            : (t.avatar ? getImageUrl(t.avatar, 'avatars') : null);
+
+        return {
+            id: t.id,
+            full_name: fullName,
+            company_name: companyName,
+            position,
+            message,
+            image,
+            name: fullName,
+            company: companyName,
+            designation: position,
+            content: message,
+            avatar: image,
+            rating: t.rating || 5,
+            status: t.status
+        };
+    });
 }
 
 export function serializeBlogs(blogs) {
@@ -275,7 +292,8 @@ export function serializeBlogs(blogs) {
         title: b.title,
         slug: b.slug,
         summary: b.summary || null,
-        content: b.content || null,
+        description: b.description || null,
+        content: b.content || b.description || null,
         image: b.image ? getImageUrl(b.image, 'blogs') : null,
         author: b.author || null,
         published_at: b.published_at || b.created_at,

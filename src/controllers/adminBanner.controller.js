@@ -1,8 +1,6 @@
-import { uploadAndOptimizeMedia } from '../helpers/mediaOptimizer.js';
 import { query } from '../config/db.js';
-import { supabase, BUCKET_NAME } from '../config/supabase.js';
 import { getImageUrl } from '../helpers/serializers.js';
-import { randomUUID } from 'crypto';
+import { removeStorageFiles, cleanStoragePath } from '../helpers/storage.js';
 
 function slugify(text) {
     return text
@@ -12,11 +10,6 @@ function slugify(text) {
         .replace(/\s+/g, '-')
         .replace(/[^\w\-]+/g, '')
         .replace(/\-\-+/g, '-');
-}
-
-async function uploadFileToSupabase(file, folder = 'media') {
-    if (!file) return null;
-    return await uploadAndOptimizeMedia(file, folder);
 }
 
 export async function listBanners(req, res, next) {
@@ -31,7 +24,7 @@ export async function listBanners(req, res, next) {
         }
 
         if (status !== undefined && status !== 'all') {
-            params.push(parseInt(status));
+            params.push(parseInt(status, 10));
             sql += ` AND status = $${params.length}`;
         }
 
@@ -100,17 +93,8 @@ export async function createBanner(req, res, next) {
             slug = `${slug}-${Date.now()}`;
         }
 
-        let imageFilename = body.image || null;
-        let iconFilename = body.icon || null;
-
-        if (req.files) {
-            if (req.files.image && req.files.image[0]) {
-                imageFilename = await uploadFileToSupabase(req.files.image[0], 'banners');
-            }
-            if (req.files.icon && req.files.icon[0]) {
-                iconFilename = await uploadFileToSupabase(req.files.icon[0], 'banners');
-            }
-        }
+        const imagePath = cleanStoragePath(body.image) || null;
+        const iconPath = cleanStoragePath(body.icon) || null;
 
         const { rows: inserted } = await query(
             `INSERT INTO public.banners (
@@ -120,11 +104,11 @@ export async function createBanner(req, res, next) {
             ) RETURNING *`,
             [
                 slug,
-                req.user?.id ? parseInt(req.user.id) : 1,
+                req.user?.id ? parseInt(req.user.id, 10) : 1,
                 body.title.trim(),
-                imageFilename,
-                iconFilename,
-                body.status !== undefined ? parseInt(body.status) : 1
+                imagePath,
+                iconPath,
+                body.status !== undefined ? parseInt(body.status, 10) : 1
             ]
         );
 
@@ -152,19 +136,20 @@ export async function updateBanner(req, res, next) {
         }
 
         const prev = existing[0];
-        let imageFilename = prev.image;
-        let iconFilename = prev.icon;
+        let imagePath = prev.image;
+        if (body.image !== undefined) {
+            imagePath = cleanStoragePath(body.image);
+            if (prev.image && imagePath !== prev.image) {
+                removeStorageFiles(prev.image).catch(() => {});
+            }
+        }
 
-        if (req.files) {
-            if (req.files.image && req.files.image[0]) {
-                imageFilename = await uploadFileToSupabase(req.files.image[0], 'banners');
+        let iconPath = prev.icon;
+        if (body.icon !== undefined) {
+            iconPath = cleanStoragePath(body.icon);
+            if (prev.icon && iconPath !== prev.icon) {
+                removeStorageFiles(prev.icon).catch(() => {});
             }
-            if (req.files.icon && req.files.icon[0]) {
-                iconFilename = await uploadFileToSupabase(req.files.icon[0], 'banners');
-            }
-        } else {
-            if (body.image !== undefined) imageFilename = body.image || null;
-            if (body.icon !== undefined) iconFilename = body.icon || null;
         }
 
         const title = body.title !== undefined ? body.title.trim() : prev.title;
@@ -193,9 +178,9 @@ export async function updateBanner(req, res, next) {
             [
                 title,
                 slug,
-                imageFilename,
-                iconFilename,
-                body.status !== undefined ? parseInt(body.status) : prev.status,
+                imagePath,
+                iconPath,
+                body.status !== undefined ? parseInt(body.status, 10) : prev.status,
                 id
             ]
         );
@@ -247,16 +232,9 @@ export async function deleteBanner(req, res, next) {
         }
 
         const banner = existing[0];
-        const filesToDelete = [banner.image, banner.icon]
-            .filter(Boolean)
-            .map(f => `banners/${f}`);
-
+        const filesToDelete = [banner.image, banner.icon].filter(Boolean);
         if (filesToDelete.length > 0) {
-            try {
-                await supabase.storage.from(BUCKET_NAME).remove(filesToDelete);
-            } catch (storageErr) {
-                console.warn('Storage cleanup warning on banner delete:', storageErr.message);
-            }
+            await removeStorageFiles(filesToDelete);
         }
 
         await query(`DELETE FROM public.banners WHERE id = $1`, [id]);

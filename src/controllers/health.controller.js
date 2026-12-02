@@ -22,7 +22,9 @@ function renderStatusHtml(payload) {
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#645394" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>Revati Global — Service Status</title>
   <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="shortcut icon" href="/favicon.ico" />
@@ -227,6 +229,15 @@ function renderStatusHtml(payload) {
       text-align: center;
       font-size: 12px;
       color: #524E5B;
+    }
+    @media (max-width: 640px) {
+      .topbar { padding: 8px 16px; font-size: 11px; }
+      header { padding: 14px 16px; }
+      .brand img { height: 34px; }
+      .btn { padding: 8px 12px; font-size: 12px; }
+      main { padding: 24px 16px 40px; }
+      .hero-card { padding: 20px; border-radius: 14px; }
+      .stat-card { padding: 18px; }
     }
   </style>
 </head>

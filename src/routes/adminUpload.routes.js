@@ -14,7 +14,7 @@ router.use(adminAuth);
 router.post('/sign', authorizeRoles('super admin', 'admin', 'editor'), signUpload);
 router.post('/confirm', authorizeRoles('super admin', 'admin', 'editor'), confirmUpload);
 
-// Storage monitor (super admin only)
-router.get('/usage', authorizeRoles('super admin'), getStorageUsage);
+// Storage monitor (super admin and admin)
+router.get('/usage', authorizeRoles('super admin', 'admin'), getStorageUsage);
 
 export default router;

@@ -167,10 +167,15 @@ export async function getStorageUsage(req, res, next) {
             return res.json({
                 result: 'success',
                 totalBytes: 0,
+                totalKilobytes: 0,
+                totalMegabytes: 0,
+                totalUsedMB: 0,
                 totalFiles: 0,
-                usedPercent: 0,
                 limitBytes: TOTAL_FREE_STORAGE_BYTES,
-                warning: false
+                limitMegabytes: 1024,
+                usedPercent: 0,
+                warning: false,
+                breakdown: {}
             });
         }
 
@@ -179,40 +184,47 @@ export async function getStorageUsage(req, res, next) {
         let totalFiles = 0;
         const breakdown = {};
 
-        for (const folder of folders) {
-            try {
-                const { data, error } = await supabase.storage.from(BUCKET_NAME).list(folder, { limit: 1000 });
-                if (!error && data) {
+        const folderResults = await Promise.all(
+            folders.map(async (folder) => {
+                try {
+                    const { data, error } = await supabase.storage.from(BUCKET_NAME).list(folder, { limit: 1000 });
+                    if (error || !data) return { folder, files: 0, bytes: 0 };
                     let folderBytes = 0;
                     let folderCount = 0;
                     for (const item of data) {
                         if (item.id || item.name) {
-                            const size = item.metadata?.size || 0;
-                            folderBytes += size;
+                            folderBytes += item.metadata?.size || 0;
                             folderCount++;
                         }
                     }
-                    totalBytes += folderBytes;
-                    totalFiles += folderCount;
-                    breakdown[folder] = {
-                        files: folderCount,
-                        bytes: folderBytes,
-                        kb: Math.round(folderBytes / 1024)
-                    };
+                    return { folder, files: folderCount, bytes: folderBytes };
+                } catch {
+                    return { folder, files: 0, bytes: 0 };
                 }
-            } catch (folderErr) {
-                // ignore folder errors
-            }
+            })
+        );
+
+        for (const entry of folderResults) {
+            totalBytes += entry.bytes;
+            totalFiles += entry.files;
+            breakdown[entry.folder] = {
+                files: entry.files,
+                bytes: entry.bytes,
+                kb: Math.round(entry.bytes / 1024),
+                mb: Number((entry.bytes / (1024 * 1024)).toFixed(2))
+            };
         }
 
+        const totalMegabytes = Number((totalBytes / (1024 * 1024)).toFixed(2));
         const usedPercent = Math.min(100, Number(((totalBytes / TOTAL_FREE_STORAGE_BYTES) * 100).toFixed(2)));
-        const warning = usedPercent >= 70; // 70% threshold as requested
+        const warning = usedPercent >= 70;
 
         return res.json({
             result: 'success',
             totalBytes,
             totalKilobytes: Math.round(totalBytes / 1024),
-            totalMegabytes: Number((totalBytes / (1024 * 1024)).toFixed(2)),
+            totalMegabytes,
+            totalUsedMB: totalMegabytes,
             totalFiles,
             limitBytes: TOTAL_FREE_STORAGE_BYTES,
             limitMegabytes: 1024,

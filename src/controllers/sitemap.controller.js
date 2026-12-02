@@ -29,26 +29,24 @@ export async function generateSitemap(req, res, next) {
     try {
         const siteUrl = (process.env.SITE_URL || config.siteUrl || 'https://revatiglobal.com').replace(/\/$/, '');
 
-        // Static routes with default priorities and frequencies
+        // Static routes matching Next.js App Router pages
         const staticRoutes = [
             { path: '/', priority: '1.0', changefreq: 'daily' },
+            { path: '/about', priority: '0.8', changefreq: 'monthly' },
             { path: '/solutions', priority: '0.9', changefreq: 'weekly' },
             { path: '/products', priority: '0.9', changefreq: 'weekly' },
-            { path: '/projects', priority: '0.8', changefreq: 'weekly' },
             { path: '/applications', priority: '0.8', changefreq: 'monthly' },
-            { path: '/about', priority: '0.8', changefreq: 'monthly' },
-            { path: '/contact-us', priority: '0.8', changefreq: 'monthly' },
-            { path: '/blogs', priority: '0.8', changefreq: 'weekly' },
-            { path: '/faqs', priority: '0.7', changefreq: 'monthly' },
+            { path: '/projects', priority: '0.8', changefreq: 'weekly' },
             { path: '/downloads', priority: '0.6', changefreq: 'monthly' },
-            { path: '/privacy-policy', priority: '0.3', changefreq: 'yearly' },
-            { path: '/terms-and-conditions', priority: '0.3', changefreq: 'yearly' }
+            { path: '/blog', priority: '0.8', changefreq: 'weekly' },
+            { path: '/contact', priority: '0.8', changefreq: 'monthly' },
+            { path: '/privacy', priority: '0.3', changefreq: 'yearly' },
+            { path: '/terms', priority: '0.3', changefreq: 'yearly' }
         ];
 
         // Fetch active dynamic entries
-        const [productsRes, categoriesRes, solutionsRes, blogsRes, projectsRes] = await Promise.all([
+        const [productsRes, solutionsRes, blogsRes, projectsRes] = await Promise.all([
             query(`SELECT slug, updated_at, created_at FROM public."products" WHERE status = 1`),
-            query(`SELECT slug, updated_at, created_at FROM public."categories" WHERE status = 1`),
             query(`SELECT slug, updated_at, created_at FROM public."solutions" WHERE status = 1`),
             query(`SELECT slug, updated_at, created_at FROM public."blogs" WHERE status = 1`),
             query(`SELECT slug, updated_at, created_at FROM public."projects" WHERE status = 1`)
@@ -83,19 +81,7 @@ export async function generateSitemap(req, res, next) {
             xml += `  </url>\n`;
         }
 
-        // 3. Active Categories
-        for (const cat of categoriesRes.rows) {
-            if (!cat.slug) continue;
-            const lastmod = formatDate(cat.updated_at || cat.created_at);
-            xml += `  <url>\n`;
-            xml += `    <loc>${escapeXml(`${siteUrl}/category/${encodeURIComponent(cat.slug)}`)}</loc>\n`;
-            xml += `    <lastmod>${lastmod}</lastmod>\n`;
-            xml += `    <changefreq>weekly</changefreq>\n`;
-            xml += `    <priority>0.8</priority>\n`;
-            xml += `  </url>\n`;
-        }
-
-        // 4. Active Solutions
+        // 3. Active Solutions
         for (const s of solutionsRes.rows) {
             if (!s.slug) continue;
             const lastmod = formatDate(s.updated_at || s.created_at);
@@ -107,7 +93,7 @@ export async function generateSitemap(req, res, next) {
             xml += `  </url>\n`;
         }
 
-        // 5. Active Projects
+        // 4. Active Projects
         for (const p of projectsRes.rows) {
             if (!p.slug) continue;
             const lastmod = formatDate(p.updated_at || p.created_at);
@@ -119,12 +105,12 @@ export async function generateSitemap(req, res, next) {
             xml += `  </url>\n`;
         }
 
-        // 6. Active Blogs
+        // 5. Active Blogs
         for (const blog of blogsRes.rows) {
             if (!blog.slug) continue;
             const lastmod = formatDate(blog.updated_at || blog.created_at);
             xml += `  <url>\n`;
-            xml += `    <loc>${escapeXml(`${siteUrl}/blogs/${encodeURIComponent(blog.slug)}`)}</loc>\n`;
+            xml += `    <loc>${escapeXml(`${siteUrl}/blog/${encodeURIComponent(blog.slug)}`)}</loc>\n`;
             xml += `    <lastmod>${lastmod}</lastmod>\n`;
             xml += `    <changefreq>weekly</changefreq>\n`;
             xml += `    <priority>0.7</priority>\n`;

@@ -361,6 +361,10 @@ CREATE TABLE IF NOT EXISTS public."rate_limits" (
 -- ==============================================================================
 DO $$
 BEGIN
+  -- Users
+  ALTER TABLE public."users" ADD COLUMN IF NOT EXISTS "status" INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE public."users" ADD COLUMN IF NOT EXISTS "last_login" TIMESTAMPTZ DEFAULT NULL;
+
   -- Products
   ALTER TABLE public."products" ADD COLUMN IF NOT EXISTS "description" TEXT NOT NULL DEFAULT '';
   ALTER TABLE public."products" ADD COLUMN IF NOT EXISTS "feature_and_benefit" VARCHAR(255) DEFAULT NULL;

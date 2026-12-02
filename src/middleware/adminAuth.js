@@ -46,15 +46,15 @@ export async function adminAuthMiddleware(req, res, next) {
 
         // Always query database for live user and role. Do not trust JWT role claim.
         const userSql = `
-            SELECT u.id, u.name, u.email, r.name AS role
+            SELECT u.id, u.name, u.email, COALESCE(u.status, 1) AS status, r.name AS role
             FROM public."users" u
-            JOIN public."model_has_roles" mhr ON mhr.model_id = u.id AND mhr.model_type = 'App\\Models\\User'
+            JOIN public."model_has_roles" mhr ON mhr.model_id = u.id
             JOIN public."roles" r ON r.id = mhr.role_id
-            WHERE u.id = $1
+            WHERE u.id = $1 AND mhr.model_type IN ($2, $3)
             LIMIT 1;
         `;
 
-        const { rows } = await query(userSql, [decoded.userId]);
+        const { rows } = await query(userSql, [decoded.userId, 'App\\Models\\User', 'App\\\\Models\\\\User']);
 
         if (rows.length === 0) {
             return res.status(403).json({
@@ -64,6 +64,13 @@ export async function adminAuthMiddleware(req, res, next) {
         }
 
         const dbUser = rows[0];
+
+        if (Number(dbUser.status) === 0) {
+            return res.status(403).json({
+                result: 'error',
+                message: 'Access denied: Your administrative account is disabled.'
+            });
+        }
 
         if (!dbUser.role) {
             return res.status(403).json({

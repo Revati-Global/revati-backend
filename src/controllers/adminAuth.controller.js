@@ -31,15 +31,15 @@ export async function login(req, res, next) {
 
         // Query user with their role from database
         const userSql = `
-            SELECT u.id, u.name, u.email, u.password, r.name AS role
+            SELECT u.id, u.name, u.email, u.password, COALESCE(u.status, 1) AS status, r.name AS role
             FROM public."users" u
-            LEFT JOIN public."model_has_roles" mhr ON mhr.model_id = u.id AND mhr.model_type = 'App\\Models\\User'
+            LEFT JOIN public."model_has_roles" mhr ON mhr.model_id = u.id AND mhr.model_type IN ($2, $3)
             LEFT JOIN public."roles" r ON r.id = mhr.role_id
             WHERE LOWER(u.email) = $1
             LIMIT 1;
         `;
 
-        const { rows: users } = await query(userSql, [cleanEmail]);
+        const { rows: users } = await query(userSql, [cleanEmail, 'App\\Models\\User', 'App\\\\Models\\\\User']);
 
         // Generic error message for both non-existent user and wrong password
         if (users.length === 0) {
@@ -50,6 +50,13 @@ export async function login(req, res, next) {
         }
 
         const user = users[0];
+
+        if (Number(user.status) === 0) {
+            return res.status(403).json({
+                result: 'error',
+                message: 'Access denied: your account has been disabled.'
+            });
+        }
 
         // Ensure user has an assigned role
         if (!user.role) {
@@ -66,6 +73,8 @@ export async function login(req, res, next) {
                 message: 'Invalid email or password'
             });
         }
+
+        await query(`UPDATE public."users" SET "last_login" = NOW(), "updated_at" = NOW() WHERE id = $1`, [user.id]).catch(() => {});
 
         // Generate JWT with 12 hour expiry as required
         const token = jwt.sign(

@@ -17,12 +17,11 @@ export async function listCategories(req, res, next) {
         const { search, parent } = req.query;
         let sql = `
             SELECT c.*, 
-                   COALESCE(c.parent_id, NULLIF(c.parent_category, '')::bigint) AS parent_id,
                    p.title as parent_title,
-                   (SELECT COUNT(*) FROM public.categories sub WHERE sub.parent_id = c.id OR (sub.parent_id IS NULL AND sub.parent_category = CAST(c.id AS VARCHAR))) as subcategory_count,
+                   (SELECT COUNT(*) FROM public.categories sub WHERE sub.parent_id = c.id) as subcategory_count,
                    (SELECT COUNT(*) FROM public.products pr WHERE pr.category_id = c.id) as product_count
             FROM public.categories c
-            LEFT JOIN public.categories p ON p.id = COALESCE(c.parent_id, NULLIF(c.parent_category, '')::bigint)
+            LEFT JOIN public.categories p ON p.id = c.parent_id
             WHERE 1=1
         `;
         const params = [];
@@ -33,10 +32,10 @@ export async function listCategories(req, res, next) {
         }
 
         if (parent === 'root') {
-            sql += ` AND (c.parent_id IS NULL AND (c.parent_category IS NULL OR c.parent_category = '' OR c.parent_category = '0'))`;
+            sql += ` AND c.parent_id IS NULL`;
         } else if (parent && parent !== 'all') {
             params.push(parseInt(parent, 10));
-            sql += ` AND (c.parent_id = $${params.length} OR c.parent_category = CAST($${params.length} AS VARCHAR))`;
+            sql += ` AND c.parent_id = $${params.length}`;
         }
 
         sql += ` ORDER BY COALESCE(c."order", 9999) ASC, c.id ASC`;
@@ -44,9 +43,7 @@ export async function listCategories(req, res, next) {
         const { rows: categories } = await query(sql, params);
 
         const formatted = categories.map(c => {
-            const pId = c.parent_id !== null && c.parent_id !== undefined 
-                ? Number(c.parent_id) 
-                : (c.parent_category ? Number(c.parent_category) : null);
+            const pId = c.parent_id !== null && c.parent_id !== undefined ? Number(c.parent_id) : null;
 
             return {
                 id: c.id,
@@ -94,7 +91,7 @@ export async function getCategory(req, res, next) {
         }
 
         const c = categories[0];
-        const pId = c.parent_id !== null && c.parent_id !== undefined ? Number(c.parent_id) : (c.parent_category ? Number(c.parent_category) : null);
+        const pId = c.parent_id !== null && c.parent_id !== undefined ? Number(c.parent_id) : null;
 
         return res.json({
             result: 'success',
@@ -130,29 +127,27 @@ export async function createCategory(req, res, next) {
             categorySlug = `${categorySlug}-${Date.now()}`;
         }
 
-        const parentId = body.parent_id && body.parent_id !== '0' && body.parent_id !== ''
-            ? parseInt(body.parent_id, 10)
-            : (body.parent_category && body.parent_category !== '0' && body.parent_category !== '' ? parseInt(body.parent_category, 10) : null);
+        const rawParent = body.parent_id !== undefined ? body.parent_id : body.parent_category;
+        const parentId = rawParent && rawParent !== '0' && rawParent !== '' ? parseInt(rawParent, 10) : null;
 
         // Clean image path if direct upload path or URL passed
         const imagePath = cleanStoragePath(body.image) || null;
 
         const { rows: inserted } = await query(
             `INSERT INTO public.categories (
-                slug, user_id, title, parent_id, parent_category, image, description,
+                slug, user_id, title, parent_id, image, description,
                 navigation_status, home_status, seo_title, seo_keyword, seo_description,
                 status, "order", created_at, updated_at
             ) VALUES (
-                $1, $2, $3, $4, $5, $6, $7,
-                $8, $9, $10, $11, $12,
-                $13, $14, NOW(), NOW()
+                $1, $2, $3, $4, $5, $6,
+                $7, $8, $9, $10, $11,
+                $12, $13, NOW(), NOW()
             ) RETURNING *`,
             [
                 categorySlug,
                 req.user?.id ? parseInt(req.user.id, 10) : 1,
                 body.title.trim(),
                 parentId,
-                parentId ? String(parentId) : null,
                 imagePath,
                 body.description || null,
                 body.navigation_status !== undefined ? parseInt(body.navigation_status, 10) : 1,
@@ -212,7 +207,7 @@ export async function updateCategory(req, res, next) {
             }
         }
 
-        let parentId = prev.parent_id ?? (prev.parent_category ? parseInt(prev.parent_category, 10) : null);
+        let parentId = prev.parent_id ?? null;
         if (body.parent_id !== undefined || body.parent_category !== undefined) {
             const rawP = body.parent_id !== undefined ? body.parent_id : body.parent_category;
             parentId = rawP && rawP !== '0' && rawP !== '' ? parseInt(rawP, 10) : null;
@@ -231,24 +226,22 @@ export async function updateCategory(req, res, next) {
                 title = $1,
                 slug = $2,
                 parent_id = $3,
-                parent_category = $4,
-                image = $5,
-                description = $6,
-                navigation_status = $7,
-                home_status = $8,
-                seo_title = $9,
-                seo_keyword = $10,
-                seo_description = $11,
-                status = $12,
-                "order" = $13,
+                image = $4,
+                description = $5,
+                navigation_status = $6,
+                home_status = $7,
+                seo_title = $8,
+                seo_keyword = $9,
+                seo_description = $10,
+                status = $11,
+                "order" = $12,
                 updated_at = NOW()
-            WHERE id = $14
+            WHERE id = $13
             RETURNING *`,
             [
                 title,
                 slug,
                 parentId,
-                parentId ? String(parentId) : null,
                 imagePath,
                 body.description !== undefined ? body.description : prev.description,
                 body.navigation_status !== undefined ? parseInt(body.navigation_status, 10) : prev.navigation_status,
@@ -306,8 +299,8 @@ export async function deleteCategory(req, res, next) {
 
         // Check if category has subcategories
         const subcategories = await query(
-            `SELECT id, title FROM public.categories WHERE parent_id = $1 OR parent_category = $2`,
-            [id, String(id)]
+            `SELECT id, title FROM public.categories WHERE parent_id = $1`,
+            [id]
         );
         if (subcategories.rows.length > 0) {
             return res.status(400).json({

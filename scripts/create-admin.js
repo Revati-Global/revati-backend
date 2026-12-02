@@ -145,9 +145,9 @@ async function createAdmin() {
       const roleId = roleRes.rows[0].id;
       await query(
         `INSERT INTO public."model_has_roles" ("role_id", "model_type", "model_id")
-         VALUES ($1, 'App\\\\Models\\\\User', $2)
+         VALUES ($1, $2, $3)
          ON CONFLICT DO NOTHING;`,
-        [roleId, user.id]
+        [roleId, 'App\\Models\\User', user.id]
       );
       console.log(`Assigned role 'super admin' to user ${user.email}`);
     } else {

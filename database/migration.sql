@@ -526,10 +526,10 @@ ON CONFLICT ("name") DO NOTHING;
 
 -- Settings Placeholders
 INSERT INTO public."settings" ("key", "value", "group", "description") VALUES
-  ('phone', '+91 98765 43210', 'contact', 'Primary contact phone number'),
-  ('whatsapp', '+91 98765 43210', 'contact', 'WhatsApp inquiry number'),
+  ('phone', '+91 62079 28912', 'contact', 'Primary contact phone number'),
+  ('whatsapp', '+91 62079 28912', 'contact', 'WhatsApp inquiry number'),
   ('email', 'info@revatiglobal.com', 'contact', 'Primary support/inquiry email address'),
-  ('address', 'Mumbai, Maharashtra, India', 'contact', 'Office physical address'),
+  ('address', '37, Kabi Sukanta Sarani Road, 37/E, North Dumdum, West Bengal 700051, India', 'contact', 'Office physical address'),
   ('gst', '', 'company', 'GST registration number'),
   ('social_facebook', '', 'social', 'Facebook profile URL'),
   ('social_instagram', '', 'social', 'Instagram profile URL'),

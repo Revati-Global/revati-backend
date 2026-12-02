@@ -1,5 +1,5 @@
 import { query } from '../config/db.js';
-import { config } from '../config/env.js';
+import { supabase, BUCKET_NAME } from '../config/supabase.js';
 import { getPublicStorageUrl } from '../helpers/storage.js';
 
 function escapeHtml(str) {
@@ -13,20 +13,17 @@ function escapeHtml(str) {
 
 function renderStatusHtml(payload) {
     const isOk = payload.status === 'ok';
+    const dbConnected = payload.db === 'connected';
+    const storageConnected = payload.storage === 'connected';
     const logoUrl = getPublicStorageUrl('branding/logo-full.png', 'branding');
-    const siteUrl = config.siteUrl || 'https://revatiglobal.com';
-    const adminUrl = (process.env.ADMIN_URL || 'https://admin.revatiglobal.com').trim().replace(/\/$/, '');
-    const region = process.env.VERCEL_REGION || 'bom1';
     const statusLabel = isOk ? 'Operational' : 'Degraded';
-    const dbLabel = isOk ? 'Connected' : 'Disconnected';
-    const latencyDisplay = payload.latencyMs !== undefined ? `${payload.latencyMs} ms` : 'Unavailable';
 
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Revati Global API — System Status</title>
+  <title>Revati Global — Service Status</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@600;700;800&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet" />
@@ -75,18 +72,16 @@ function renderStatusHtml(payload) {
       padding: 18px 24px;
     }
     .header-inner {
-      max-width: 1040px;
+      max-width: 920px;
       margin: 0 auto;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      flex-wrap: wrap;
     }
     .brand {
       display: flex;
       align-items: center;
-      gap: 14px;
       text-decoration: none;
       color: var(--charcoal);
     }
@@ -102,17 +97,11 @@ function renderStatusHtml(payload) {
       letter-spacing: 0.02em;
       color: var(--violet);
     }
-    .header-actions {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
     .btn {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 10px 16px;
+      padding: 9px 16px;
       min-height: 40px;
       border-radius: 10px;
       font-family: 'Manrope', sans-serif;
@@ -126,17 +115,11 @@ function renderStatusHtml(payload) {
       color: var(--charcoal);
     }
     .btn:hover { background: var(--lavender); border-color: var(--violet); }
-    .btn-primary {
-      background: var(--violet);
-      border-color: var(--violet);
-      color: var(--white);
-    }
-    .btn-primary:hover { background: var(--violet-hover); border-color: var(--violet-hover); }
     main {
-      max-width: 1040px;
+      max-width: 920px;
       width: 100%;
       margin: 0 auto;
-      padding: 40px 24px 56px;
+      padding: 44px 24px 60px;
       flex: 1;
     }
     .hero-card {
@@ -150,7 +133,7 @@ function renderStatusHtml(payload) {
       justify-content: space-between;
       gap: 20px;
       flex-wrap: wrap;
-      margin-bottom: 28px;
+      margin-bottom: 24px;
     }
     .eyebrow {
       font-family: 'Space Grotesk', sans-serif;
@@ -164,7 +147,7 @@ function renderStatusHtml(payload) {
     h1 {
       font-family: 'Manrope', sans-serif;
       font-weight: 800;
-      font-size: clamp(24px, 3vw, 32px);
+      font-size: clamp(22px, 3vw, 30px);
       color: var(--charcoal);
       line-height: 1.2;
     }
@@ -172,7 +155,6 @@ function renderStatusHtml(payload) {
       font-size: 14px;
       color: #524E5B;
       margin-top: 6px;
-      max-width: 60ch;
     }
     .status-pill {
       display: inline-flex;
@@ -198,13 +180,12 @@ function renderStatusHtml(payload) {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 16px;
-      margin-bottom: 32px;
     }
     .stat-card {
       background: var(--white);
       border: 1px solid var(--cool-grey);
       border-radius: 14px;
-      padding: 20px 22px;
+      padding: 22px 24px;
     }
     .stat-label {
       font-size: 12px;
@@ -212,94 +193,30 @@ function renderStatusHtml(payload) {
       text-transform: uppercase;
       letter-spacing: 0.06em;
       color: #6B6675;
-      margin-bottom: 8px;
+      margin-bottom: 10px;
     }
+    .stat-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 20px;
+      font-weight: 600;
+    }
+    .stat-badge.ok { color: var(--ok-text); }
+    .stat-badge.err { color: var(--err-text); }
+    .stat-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+    }
+    .stat-dot.ok { background: #10B981; }
+    .stat-dot.err { background: #EF4444; }
     .stat-value {
       font-family: 'Space Grotesk', sans-serif;
-      font-size: 22px;
+      font-size: 18px;
       font-weight: 600;
       color: var(--charcoal);
-    }
-    .stat-value.accent { color: var(--violet); }
-    .stat-meta {
-      font-size: 12px;
-      color: #6B6675;
-      margin-top: 4px;
-    }
-    .section-box {
-      background: var(--white);
-      border: 1px solid var(--cool-grey);
-      border-radius: 16px;
-      overflow: hidden;
-    }
-    .section-head {
-      background: var(--lavender);
-      border-bottom: 1px solid var(--cool-grey);
-      padding: 16px 24px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-    .section-head h2 {
-      font-family: 'Manrope', sans-serif;
-      font-size: 16px;
-      font-weight: 700;
-      color: var(--charcoal);
-    }
-    .section-head span {
-      font-family: 'Space Grotesk', sans-serif;
-      font-size: 12px;
-      color: var(--violet);
-      font-weight: 600;
-    }
-    .endpoint-list { list-style: none; }
-    .endpoint-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 14px 24px;
-      border-bottom: 1px solid var(--cool-grey);
-      flex-wrap: wrap;
-    }
-    .endpoint-row:last-child { border-bottom: none; }
-    .endpoint-left {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-    .method {
-      font-family: 'Space Grotesk', sans-serif;
-      font-size: 11px;
-      font-weight: 600;
-      padding: 3px 8px;
-      border-radius: 6px;
-      background: var(--lavender);
-      color: var(--violet);
-      border: 1px solid var(--cool-grey);
-    }
-    .path {
-      font-family: 'Space Grotesk', monospace;
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--charcoal);
-    }
-    .desc {
-      font-size: 13px;
-      color: #6B6675;
-    }
-    .error-banner {
-      background: var(--err-bg);
-      border: 1px solid var(--err-border);
-      color: var(--err-text);
-      border-radius: 12px;
-      padding: 14px 18px;
-      margin-bottom: 24px;
-      font-size: 13px;
-      font-family: 'Space Grotesk', monospace;
     }
     footer {
       border-top: 1px solid var(--cool-grey);
@@ -313,7 +230,7 @@ function renderStatusHtml(payload) {
 </head>
 <body>
   <div class="topbar">
-    <span>REVATI GLOBAL &bull; API GATEWAY</span>
+    <span>REVATI GLOBAL</span>
     <span>Modern Engineering. Reliable Solutions.</span>
   </div>
 
@@ -323,95 +240,57 @@ function renderStatusHtml(payload) {
         <img src="${escapeHtml(logoUrl)}" alt="Revati Global" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-block';" />
         <span class="brand-fallback" style="display:none;">REVATI GLOBAL</span>
       </a>
-      <div class="header-actions">
-        <a href="/api/health" class="btn">JSON Health</a>
-        <a href="${escapeHtml(adminUrl)}" target="_blank" rel="noreferrer" class="btn">Admin Portal</a>
-        <a href="${escapeHtml(siteUrl)}" target="_blank" rel="noreferrer" class="btn btn-primary">Visit Website</a>
-      </div>
+      <button type="button" onclick="window.location.reload()" class="btn">Refresh Status</button>
     </div>
   </header>
 
   <main>
     <section class="hero-card">
       <div>
-        <div class="eyebrow">Live Infrastructure Status</div>
-        <h1>Revati Global Core API Service</h1>
-        <p class="subtitle">Real-time health telemetry for database connectivity, media delivery, and API endpoints powering revatiglobal.com.</p>
+        <div class="eyebrow">System Health</div>
+        <h1>Revati Global Services</h1>
+        <p class="subtitle">Live operational connectivity status.</p>
       </div>
       <div class="status-pill">
         <span class="dot"></span>
-        <span>${statusLabel} &bull; HTTP ${isOk ? '200' : '503'}</span>
+        <span>${statusLabel}</span>
       </div>
     </section>
 
-    ${!isOk && payload.error ? `<div class="error-banner">Database Check Detail: ${escapeHtml(payload.error)}</div>` : ''}
-
     <section class="grid">
       <div class="stat-card">
-        <div class="stat-label">PostgreSQL Database</div>
-        <div class="stat-value ${isOk ? 'accent' : ''}">${dbLabel}</div>
-        <div class="stat-meta">Supabase Pooler (Transaction Mode)</div>
+        <div class="stat-label">API Service</div>
+        <div class="stat-badge ${isOk ? 'ok' : 'err'}">
+          <span class="stat-dot ${isOk ? 'ok' : 'err'}"></span>
+          <span>${isOk ? 'Connected' : 'Unavailable'}</span>
+        </div>
       </div>
 
       <div class="stat-card">
-        <div class="stat-label">Query Latency</div>
-        <div class="stat-value">${escapeHtml(latencyDisplay)}</div>
-        <div class="stat-meta">Live round-trip probe (SELECT 1)</div>
+        <div class="stat-label">Database</div>
+        <div class="stat-badge ${dbConnected ? 'ok' : 'err'}">
+          <span class="stat-dot ${dbConnected ? 'ok' : 'err'}"></span>
+          <span>${dbConnected ? 'Connected' : 'Disconnected'}</span>
+        </div>
       </div>
 
       <div class="stat-card">
-        <div class="stat-label">Runtime Environment</div>
-        <div class="stat-value">${escapeHtml(config.nodeEnv)}</div>
-        <div class="stat-meta">Region: ${escapeHtml(region)}</div>
+        <div class="stat-label">Media Storage</div>
+        <div class="stat-badge ${storageConnected ? 'ok' : 'err'}">
+          <span class="stat-dot ${storageConnected ? 'ok' : 'err'}"></span>
+          <span>${storageConnected ? 'Connected' : 'Disconnected'}</span>
+        </div>
       </div>
 
       <div class="stat-card">
         <div class="stat-label">Last Checked (UTC)</div>
-        <div class="stat-value" style="font-size: 16px;">${escapeHtml(payload.time.replace('T', ' ').slice(0, 19))}Z</div>
-        <div class="stat-meta"><a href="/" onclick="window.location.reload(); return false;" style="color: var(--violet); font-weight: 600; text-decoration: none;">Refresh Telemetry &rarr;</a></div>
+        <div class="stat-value">${escapeHtml(payload.time.replace('T', ' ').slice(0, 19))}Z</div>
       </div>
-    </section>
-
-    <section class="section-box">
-      <div class="section-head">
-        <h2>Core Service Endpoints</h2>
-        <span>Public &amp; System Routes</span>
-      </div>
-      <ul class="endpoint-list">
-        <li class="endpoint-row">
-          <div class="endpoint-left">
-            <span class="method">GET</span>
-            <span class="path">/api/health</span>
-          </div>
-          <span class="desc">Machine-readable JSON database &amp; latency status</span>
-        </li>
-        <li class="endpoint-row">
-          <div class="endpoint-left">
-            <span class="method">GET</span>
-            <span class="path">/api/categories &amp; /api/products</span>
-          </div>
-          <span class="desc">Product taxonomy &amp; industrial equipment catalog (requires API key)</span>
-        </li>
-        <li class="endpoint-row">
-          <div class="endpoint-left">
-            <span class="method">GET</span>
-            <span class="path">/api/solutions &amp; /api/projects</span>
-          </div>
-          <span class="desc">Engineering services &amp; installation references (requires API key)</span>
-        </li>
-        <li class="endpoint-row">
-          <div class="endpoint-left">
-            <span class="method">GET</span>
-            <span class="path">/sitemap.xml</span>
-          </div>
-          <span class="desc">Dynamic XML sitemap for search engines</span>
-        </li>
-      </ul>
     </section>
   </main>
 
   <footer>
-    &copy; ${new Date().getUTCFullYear()} Revati Global Pvt. Ltd. &bull; Kolkata Headquarters &bull; API Service Telemetry
+    &copy; ${new Date().getUTCFullYear()} Revati Global Pvt. Ltd.
   </footer>
 </body>
 </html>`;
@@ -422,35 +301,40 @@ export async function healthCheck(req, res) {
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
 
-    let statusCode = 200;
-    let payload;
+    const start = Date.now();
+    const [dbRes, storageRes] = await Promise.allSettled([
+        query('SELECT 1 AS alive;'),
+        supabase
+            ? supabase.storage.getBucket(BUCKET_NAME)
+            : Promise.resolve({ data: null, error: new Error('Storage unavailable') })
+    ]);
 
-    try {
-        const start = Date.now();
-        await query('SELECT 1 AS alive;');
-        const latencyMs = Date.now() - start;
+    const dbOk = dbRes.status === 'fulfilled';
+    const storageOk =
+        storageRes.status === 'fulfilled' &&
+        !storageRes.value?.error &&
+        Boolean(storageRes.value?.data);
 
-        payload = {
-            status: 'ok',
-            db: 'connected',
-            latencyMs,
-            time: new Date().toISOString()
-        };
-    } catch (err) {
-        console.error('Database health check failed:', err.message);
-        statusCode = 503;
-        payload = {
-            status: 'degraded',
-            db: 'disconnected',
-            error: err.message,
-            time: new Date().toISOString()
-        };
+    if (!dbOk) {
+        console.error('Database health check failed:', dbRes.reason?.message || 'Unknown DB error');
     }
 
+    const latencyMs = Date.now() - start;
+    const allOk = dbOk && storageOk;
+    const statusCode = allOk ? 200 : 503;
+
+    const payload = {
+        status: allOk ? 'ok' : 'degraded',
+        db: dbOk ? 'connected' : 'disconnected',
+        storage: storageOk ? 'connected' : 'disconnected',
+        latencyMs,
+        time: new Date().toISOString()
+    };
+
+    const accept = String(req.headers.accept || '').toLowerCase();
     const wantsHtml =
-        req.path === '/' &&
         req.query?.format !== 'json' &&
-        req.accepts(['html', 'json']) === 'html';
+        accept.includes('text/html');
 
     if (wantsHtml) {
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
